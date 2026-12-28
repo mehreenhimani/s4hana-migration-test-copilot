@@ -1,6 +1,7 @@
 "use client";
 import {useMemo,useState} from "react";
 import {SAMPLE,analyse,generateRegression,explainFailure,parseCSV,normaliseRow,toCSV} from "../lib/analysis.js";
+import {normaliseAdvice} from "../lib/advice.js";
 
 const dl=(name,text,type="text/plain")=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()};
 export default function Page(){
@@ -31,11 +32,12 @@ export default function Page(){
    nextSteps:["Fix critical failures and retest with evidence","Generate and execute regression pack for gaps","Re-run readiness gates before cutover board"]};
   try{const r=await fetch("/api/copilot",{method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify({score:a.score,verdict:a.verdict,passRate:a.passRate,gaps:a.gaps,failures})});
-   const j=await r.json(); setAdvice(j.mode==="claude"?j:{...mock,note:j.note});
+   const j=await r.json(); setAdvice(j&&j.mode==="claude"?normaliseAdvice(j,mock):{...mock,note:j&&j.note});
   }catch{setAdvice(mock)} setBusy(false);
  }
  const report=`# S/4HANA Migration Test Copilot — Cutover Readiness\n\nScore: ${a.score}/100 — ${a.verdict}\nPass rate: ${a.passRate}% (${a.passed}/${a.executed} executed)\nCritical failures: ${a.critFail}\n\n## Gates\n${a.gates.map(g=>`- ${g.pass?"PASS":"FAIL"} ${g.name} (${g.detail})`).join("\n")}\n\n## Coverage gaps\n${[...a.gaps,...a.weak].map(g=>`- ${g.module} ${g.process}: ${g.reason}`).join("\n")||"- None"}\n\n## Failure triage\n${failures.map(f=>`- ${f.id} ${f.title}\n  Root cause: ${f.rootCause}\n  Next: ${f.nextStep}`).join("\n")}\n\nHonest note: analysis of uploaded/sample data only. No live SAP system integration.\n`;
 
+ const safeAdvice=advice?normaliseAdvice(advice):null;
  return <main>
   <header className="hero">
    <div className="eyebrow">⬢ MIGRATION QA · CUTOVER INTELLIGENCE</div>
@@ -65,9 +67,9 @@ export default function Page(){
    <div className="card"><h2>Cutover gates</h2>
     {a.gates.map(g=><p key={g.name} className="gate"><span className={g.pass?"pill ok":"pill bad"}>{g.pass?"PASS":"FAIL"}</span> {g.name} <em>{g.detail}</em></p>)}
     <button className="btn primary" disabled={busy} onClick={aiAdvice}>{busy?"Analysing…":"Ask AI copilot for risks & next steps"}</button>
-    {advice&&<div className="advice"><small>{advice.mode==="claude"?"CLAUDE (YOUR KEY)":"MOCK AI — LABELLED"}{advice.note?" · "+advice.note:""}</small>
-     <p>{advice.summary}</p><b>Risks</b><ul>{advice.risks.map((r,i)=><li key={i}>{r}</li>)}</ul>
-     <b>Next steps</b><ol>{advice.nextSteps.map((r,i)=><li key={i}>{r}</li>)}</ol></div>}
+    {safeAdvice&&<div className="advice"><small>{safeAdvice.mode==="claude"?"CLAUDE (YOUR KEY)":"MOCK AI — LABELLED"}{safeAdvice.note?" · "+safeAdvice.note:""}</small>
+     {safeAdvice.summary&&<p>{safeAdvice.summary}</p>}{safeAdvice.risks.length>0&&<><b>Risks</b><ul>{safeAdvice.risks.map((r,i)=><li key={i}>{r}</li>)}</ul></>}
+     {safeAdvice.nextSteps.length>0&&<><b>Next steps</b><ol>{safeAdvice.nextSteps.map((r,i)=><li key={i}>{r}</li>)}</ol></>}</div>}
    </div>
   </section>
 
