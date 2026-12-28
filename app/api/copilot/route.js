@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normaliseAdvice, isUsableAdvice } from "../../../lib/advice.js";
 export const runtime="nodejs";
 // Optional Claude (Haiku) via tool-use. No key -> client uses labelled mock.
 const TOOL={name:"migration_advice",description:"S/4HANA migration test advice",input_schema:{type:"object",properties:{
@@ -18,7 +19,11 @@ export async function POST(req){
   if(!res.ok)throw new Error(`Anthropic API ${res.status}`);
   const data=await res.json();
   const block=(data.content||[]).find(c=>c.type==="tool_use"&&c.name==="migration_advice");
-  if(!block)throw new Error("No tool output");
-  return NextResponse.json({mode:"claude",...block.input});
+  if(!block||!block.input||typeof block.input!=="object")throw new Error("No tool output");
+  // Model output is not trusted to match the schema exactly: coerce
+  // summary to a string and risks/nextSteps to arrays of strings.
+  const advice=normaliseAdvice({...block.input,mode:"claude"});
+  if(!isUsableAdvice(advice))throw new Error("Empty tool output");
+  return NextResponse.json(advice);
  }catch(e){return NextResponse.json({mode:"mock",note:`Claude unavailable (${String(e.message).slice(0,100)}), labelled mock used.`})}
 }
